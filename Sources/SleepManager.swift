@@ -3,7 +3,7 @@ import Foundation
 
 /// Управляет режимом «не засыпать при закрытой крышке»:
 /// pmset disablesleep (через привилегированного помощника) + caffeinate.
-final class SleepManager {
+final class SleepManager: NSObject {
     enum Policy: String {
         case acOnly
         case always
@@ -34,9 +34,10 @@ final class SleepManager {
     var onStateChange: (() -> Void)?
     var onFailure: ((String) -> Void)?
 
-    init() {
+    override init() {
         desiredOn = defaults.bool(forKey: Keys.desired)
         policy = Policy(rawValue: defaults.string(forKey: Keys.policy) ?? "") ?? .acOnly
+        super.init()
     }
 
     var helperInstalled: Bool { Helper.isInstalled }
@@ -219,5 +220,127 @@ final class SleepManager {
             }
         }
         return false
+    }
+}
+
+// MARK: - Feature
+
+extension SleepManager: Feature {
+    var title: String { "Не засыпать при закрытой крышке" }
+
+    var isEnabled: Bool { desiredOn }
+
+    var details: String? {
+        switch state {
+        case .pausedOnBattery:
+            return "Пауза — работа от батареи"
+        case .needsSetup:
+            return "Нужна настройка прав"
+        case .off, .on:
+            return nil
+        }
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        if enabled && !helperInstalled {
+            NSApp.activate(ignoringOtherApps: true)
+            let result = Helper.install()
+            guard result.ok else {
+                onFailure?("Не удалось настроить права: \(result.message)")
+                onStateChange?()
+                return
+            }
+        }
+        setDesired(enabled)
+    }
+
+    func restore() {
+        start()
+    }
+
+    func teardown() {
+        shutdown()
+    }
+
+    func makeSettingsItems() -> [NSMenuItem] {
+        var items: [NSMenuItem] = []
+
+        let policyItem = NSMenuItem(title: "Держать включённым", action: nil, keyEquivalent: "")
+        policyItem.indentationLevel = 1
+        let policyMenu = NSMenu()
+
+        let acOnly = NSMenuItem(
+            title: "Только от сети",
+            action: #selector(selectACOnly),
+            keyEquivalent: ""
+        )
+        acOnly.target = self
+        acOnly.state = policy == .acOnly ? .on : .off
+        policyMenu.addItem(acOnly)
+
+        let always = NSMenuItem(
+            title: "Всегда, в том числе от батареи",
+            action: #selector(selectAlways),
+            keyEquivalent: ""
+        )
+        always.target = self
+        always.state = policy == .always ? .on : .off
+        policyMenu.addItem(always)
+
+        policyItem.submenu = policyMenu
+        items.append(policyItem)
+
+        if helperInstalled {
+            let uninstall = NSMenuItem(
+                title: "Удалить привилегированного помощника…",
+                action: #selector(uninstallHelper),
+                keyEquivalent: ""
+            )
+            uninstall.target = self
+            uninstall.indentationLevel = 1
+            items.append(uninstall)
+        } else {
+            let setup = NSMenuItem(
+                title: "Настроить права (один раз)…",
+                action: #selector(setupHelper),
+                keyEquivalent: ""
+            )
+            setup.target = self
+            setup.indentationLevel = 1
+            items.append(setup)
+        }
+
+        return items
+    }
+
+    // MARK: - Действия меню
+
+    @objc private func selectACOnly() {
+        setPolicy(.acOnly)
+        onStateChange?()
+    }
+
+    @objc private func selectAlways() {
+        setPolicy(.always)
+        onStateChange?()
+    }
+
+    @objc private func setupHelper() {
+        NSApp.activate(ignoringOtherApps: true)
+        let result = Helper.install()
+        if !result.ok {
+            onFailure?("Не удалось настроить права: \(result.message)")
+        }
+        onStateChange?()
+    }
+
+    @objc private func uninstallHelper() {
+        let result = Helper.uninstall()
+        if result.ok {
+            forceOff()
+        } else {
+            onFailure?("Не удалось удалить помощника: \(result.message)")
+        }
+        onStateChange?()
     }
 }

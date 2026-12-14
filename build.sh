@@ -30,7 +30,13 @@ swiftc -sdk "$SDK" \
     -o "$APP/Contents/MacOS/$APP_NAME" \
     Sources/*.swift
 
-codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+# Ad-hoc подпись. Явный designated requirement по bundle id (а не по cdhash)
+# нужен, чтобы выданный «Универсальный доступ» переживал пересборки:
+# иначе macOS привязывает TCC-разрешение к хэшу конкретного бинаря.
+codesign --force --sign - \
+    --identifier ru.ozon.alwaysactive \
+    -r '=designated => identifier "ru.ozon.alwaysactive"' \
+    "$APP" >/dev/null 2>&1 || true
 
 echo "Собрано: $APP"
 
