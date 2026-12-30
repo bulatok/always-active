@@ -44,3 +44,18 @@ protocol Feature: AnyObject {
 extension Feature {
     var details: String? { nil }
 }
+
+/// Цветной «огонёк» для пунктов меню.
+enum StatusDot {
+    static func image(color: NSColor) -> NSImage {
+        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in
+            color.withAlphaComponent(0.3).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 1, y: 1, width: 14, height: 14)).fill()
+            color.setFill()
+            NSBezierPath(ovalIn: NSRect(x: 4, y: 4, width: 8, height: 8)).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+}

@@ -3,13 +3,14 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let sleep = SleepManager()
     private let mouseMover = MouseMover()
+    private let portProxy = PortProxy()
 
     private var statusItem: NSStatusItem!
     private let statusMenu = NSMenu()
 
     /// Все функции приложения в порядке показа в меню.
     /// Новая функция = новый класс Feature + строка здесь.
-    private lazy var features: [any Feature] = [sleep, mouseMover]
+    private lazy var features: [any Feature] = [sleep, mouseMover, portProxy]
 
     private lazy var menuIcon: NSImage? = {
         guard let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
@@ -22,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMainMenu()
+
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.toolTip = "Always Active"
         statusMenu.delegate = self
@@ -45,6 +48,60 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // MARK: - UI
+
+    /// Приложение живёт в строке меню и своего menu bar не показывает, но
+    /// Cmd+C / Cmd+V / Cmd+A обрабатываются именно пунктами главного меню.
+    /// Без него в текстовых полях (в том числе в диалоге NSAlert) вставка
+    /// по Cmd+V не работает.
+    private func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(
+            withTitle: "Скрыть Always Active",
+            action: #selector(NSApplication.hide(_:)),
+            keyEquivalent: "h"
+        )
+        appMenu.addItem(.separator())
+        appMenu.addItem(
+            withTitle: "Выйти из Always Active",
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        appMenuItem.submenu = appMenu
+
+        let editMenuItem = NSMenuItem()
+        mainMenu.addItem(editMenuItem)
+        let editMenu = NSMenu(title: "Правка")
+        editMenu.addItem(withTitle: "Отменить", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Повторить", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(
+            withTitle: "Вырезать",
+            action: #selector(NSText.cut(_:)),
+            keyEquivalent: "x"
+        )
+        editMenu.addItem(
+            withTitle: "Копировать",
+            action: #selector(NSText.copy(_:)),
+            keyEquivalent: "c"
+        )
+        editMenu.addItem(
+            withTitle: "Вставить",
+            action: #selector(NSText.paste(_:)),
+            keyEquivalent: "v"
+        )
+        editMenu.addItem(
+            withTitle: "Выделить всё",
+            action: #selector(NSText.selectAll(_:)),
+            keyEquivalent: "a"
+        )
+        editMenuItem.submenu = editMenu
+
+        NSApp.mainMenu = mainMenu
+    }
 
     private func refreshUI() {
         guard statusItem != nil else { return }
@@ -209,16 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Цветной «огонёк»: зелёный — включено, красный — выключено.
     private static func statusDot(on: Bool) -> NSImage {
-        let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { _ in
-            let color: NSColor = on ? .systemGreen : .systemRed
-            color.withAlphaComponent(0.3).setFill()
-            NSBezierPath(ovalIn: NSRect(x: 1, y: 1, width: 14, height: 14)).fill()
-            color.setFill()
-            NSBezierPath(ovalIn: NSRect(x: 4, y: 4, width: 8, height: 8)).fill()
-            return true
-        }
-        image.isTemplate = false
-        return image
+        StatusDot.image(color: on ? .systemGreen : .systemRed)
     }
 
     private func showAlert(title: String, text: String) {
