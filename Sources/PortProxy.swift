@@ -26,6 +26,9 @@ final class PortProxy: NSObject, Feature {
 
     var title: String { "Port Proxy" }
 
+    /// Состояние видно по каждому правилу, «Вкл»/«Выкл» рядом с названием не нужно.
+    var showsStateText: Bool { false }
+
     var isEnabled: Bool { desiredOn }
 
     var details: String? {

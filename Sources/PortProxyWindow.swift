@@ -8,6 +8,10 @@ final class PortProxyWindowController: NSWindowController,
     private var rules: [PortForward] = []
     private let tableView = NSTableView()
     private var refreshTimer: Timer?
+    private var editButton: NSButton!
+    private var removeButton: NSButton!
+    private var startButton: NSButton!
+    private var stopButton: NSButton!
 
     init(proxy: PortProxy) {
         self.proxy = proxy
@@ -64,16 +68,18 @@ final class PortProxyWindowController: NSWindowController,
         scroll.documentView = tableView
 
         let add = makeButton("Добавить…", #selector(addRule))
-        let edit = makeButton("Изменить…", #selector(editSelected))
-        let remove = makeButton("Удалить", #selector(removeSelected))
-        let start = makeButton("Запустить", #selector(startSelected))
-        let stop = makeButton("Остановить", #selector(stopSelected))
+        editButton = makeButton("Изменить…", #selector(editSelected))
+        removeButton = makeButton("Удалить", #selector(removeSelected))
+        startButton = makeButton("Запустить", #selector(startSelected))
+        stopButton = makeButton("Остановить", #selector(stopSelected))
 
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         spacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let stack = NSStackView(views: [add, edit, remove, spacer, start, stop])
+        let stack = NSStackView(
+            views: [add, editButton, removeButton, spacer, startButton, stopButton]
+        )
         stack.orientation = .horizontal
         stack.distribution = .fill
         stack.spacing = 8
@@ -92,6 +98,8 @@ final class PortProxyWindowController: NSWindowController,
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -12),
             stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -12)
         ])
+
+        updateButtons()
     }
 
     private func makeButton(_ title: String, _ action: Selector) -> NSButton {
@@ -106,18 +114,50 @@ final class PortProxyWindowController: NSWindowController,
     }
 
     private func reload() {
+        let selectedID = selectedRule?.id
         rules = proxy?.rules ?? []
         tableView.reloadData()
+        // reloadData сбрасывает выделение — восстанавливаем его по правилу.
+        if let selectedID,
+           let row = rules.firstIndex(where: { $0.id == selectedID }) {
+            tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
+        updateButtons()
         startRefreshTimer()
     }
 
     private func startRefreshTimer() {
         guard refreshTimer == nil else { return }
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
-            self?.tableView.reloadData()
+            self?.refreshStatuses()
         }
         RunLoop.main.add(timer, forMode: .common)
         refreshTimer = timer
+    }
+
+    /// Обновляет только тексты статусов. Перезагружать таблицу нельзя:
+    /// `reloadData()` сбрасывает выделение, и выбрать правило невозможно.
+    private func refreshStatuses() {
+        let column = tableView.column(withIdentifier: NSUserInterfaceItemIdentifier("status"))
+        guard column >= 0 else { return }
+
+        for row in rules.indices {
+            guard let cell = tableView.view(
+                atColumn: column,
+                row: row,
+                makeIfNecessary: false
+            ) as? NSTableCellView else {
+                continue
+            }
+            cell.textField?.stringValue = proxy?.status(for: rules[row].id).text ?? ""
+        }
+    }
+
+    private func updateButtons() {
+        let hasSelection = selectedRule != nil
+        for button in [editButton, removeButton, startButton, stopButton] {
+            button?.isEnabled = hasSelection
+        }
     }
 
     private func stopRefreshTimer() {
@@ -191,6 +231,10 @@ final class PortProxyWindowController: NSWindowController,
         return rules[row]
     }
 
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        updateButtons()
+    }
+
     // MARK: - Действия
 
     @objc private func addRule() {
@@ -222,13 +266,13 @@ final class PortProxyWindowController: NSWindowController,
     @objc private func startSelected() {
         guard let rule = selectedRule else { return }
         proxy?.startRule(rule)
-        tableView.reloadData()
+        refreshStatuses()
     }
 
     @objc private func stopSelected() {
         guard let rule = selectedRule else { return }
         proxy?.stopRule(rule.id)
-        tableView.reloadData()
+        refreshStatuses()
     }
 
     // MARK: - Форма

@@ -22,6 +22,10 @@ protocol Feature: AnyObject {
     /// например, «Пауза — работа от батареи» или «Нужен доступ…».
     var details: String? { get }
 
+    /// Показывать ли рядом с названием текстовое «Вкл»/«Выкл».
+    /// У порт-прокси состояние своё у каждого правила, поэтому текст не нужен.
+    var showsStateText: Bool { get }
+
     /// Включить или выключить функцию по действию пользователя.
     func setEnabled(_ enabled: Bool)
 
@@ -43,6 +47,7 @@ protocol Feature: AnyObject {
 
 extension Feature {
     var details: String? { nil }
+    var showsStateText: Bool { true }
 }
 
 /// Цветной «огонёк» для пунктов меню.

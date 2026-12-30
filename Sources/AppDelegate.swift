@@ -245,6 +245,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Название фичи + цветное «Вкл/Выкл».
     private static func title(for feature: any Feature) -> NSAttributedString {
         let font = NSFont.menuFont(ofSize: NSFont.systemFontSize)
+        guard feature.showsStateText else {
+            return NSAttributedString(
+                string: feature.title,
+                attributes: [
+                    .font: font,
+                    .foregroundColor: NSColor.labelColor
+                ]
+            )
+        }
         let title = NSMutableAttributedString(
             string: "\(feature.title)  ",
             attributes: [
